@@ -301,15 +301,18 @@ export function FleetProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (remote && Array.isArray(remote.boilers) && remote.boilers.length > 0) {
-        applyingRemote.current = true;
-        setBoilers(migrateBoilers(remote.boilers));
-        setActivity(Array.isArray(remote.activity) ? remote.activity : []);
-        setKpiHistory(
-          normalizeKpiHistory(
-            remote.kpiHistory,
-            migrateBoilers(remote.boilers),
-          ),
-        );
+        try {
+          applyingRemote.current = true;
+          const migrated = migrateBoilers(remote.boilers);
+          setBoilers(migrated);
+          setActivity(Array.isArray(remote.activity) ? remote.activity : []);
+          setKpiHistory(
+            normalizeKpiHistory(remote.kpiHistory, migrated),
+          );
+        } catch {
+          if (initial) setSyncStatus("error");
+          return;
+        }
       } else if (initial) {
         setSyncStatus("error");
         return;

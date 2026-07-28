@@ -26,6 +26,33 @@ export async function probeCloudApi(): Promise<boolean> {
   }
 }
 
+/** Returns server env readiness (no secrets exposed). */
+export async function probeCloudHealth(): Promise<{
+  ok: boolean;
+  database: boolean;
+  authSecret: boolean;
+  teamPassword: boolean;
+}> {
+  try {
+    const res = await fetch("/api/health");
+    if (!res.ok) return { ok: false, database: false, authSecret: false, teamPassword: false };
+    const body = (await res.json()) as {
+      ok?: boolean;
+      database?: boolean;
+      authSecret?: boolean;
+      teamPassword?: boolean;
+    };
+    return {
+      ok: Boolean(body.ok),
+      database: Boolean(body.database),
+      authSecret: Boolean(body.authSecret),
+      teamPassword: Boolean(body.teamPassword),
+    };
+  } catch {
+    return { ok: false, database: false, authSecret: false, teamPassword: false };
+  }
+}
+
 export function getStoredToken(): string | null {
   try {
     return sessionStorage.getItem(TOKEN_KEY);

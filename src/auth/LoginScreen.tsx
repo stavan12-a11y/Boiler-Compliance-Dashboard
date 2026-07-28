@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth, useUsingDefaultCredentials } from "./AuthContext";
+import { probeCloudHealth } from "../lib/cloudApi";
 import {
   AlertIcon,
   CloudIcon,
@@ -16,8 +17,26 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [serverIssue, setServerIssue] = useState<string | null>(null);
 
   const cloud = mode === "cloud";
+
+  useEffect(() => {
+    if (!cloud) return;
+    probeCloudHealth().then((h) => {
+      if (!h.database) {
+        setServerIssue("DATABASE_URL is missing on Vercel.");
+        return;
+      }
+      if (!h.authSecret) {
+        setServerIssue("AUTH_SECRET is missing or too short on Vercel (needs 16+ characters).");
+        return;
+      }
+      if (!h.teamPassword) {
+        setServerIssue("TEAM_PASSWORD is missing on Vercel.");
+      }
+    });
+  }, [cloud]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,9 +76,16 @@ export function LoginScreen() {
 
           {cloud && (
             <p className="mb-3 text-xs text-slate-500">
-              Use your <strong>TEAM_USERNAME</strong> and{" "}
-              <strong>TEAM_PASSWORD</strong> from Vercel (not admin /
-              boiler-2026).
+              Use <strong>TEAM_USERNAME</strong> and <strong>TEAM_PASSWORD</strong>{" "}
+              from this Vercel project&apos;s environment variables.
+            </p>
+          )}
+
+          {serverIssue && (
+            <p className="mb-3 flex items-start gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+              <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" />
+              Server setup error: {serverIssue} Fix in Vercel → Settings →
+              Environment Variables, then redeploy.
             </p>
           )}
 
@@ -109,10 +135,10 @@ export function LoginScreen() {
 
           {usingDefaultCredentials && (
             <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              Local mode — default credentials (<strong>admin</strong> /{" "}
-              <strong>boiler-2026</strong>). For cloud + Neon, deploy on Vercel
-              with <code>DATABASE_URL</code>, <code>TEAM_USERNAME</code>,{" "}
-              <code>TEAM_PASSWORD</code>, and <code>AUTH_SECRET</code>.
+              Local mode — use <strong>admin</strong> / <strong>boiler-2026</strong>.
+              For Neon cloud data, open{" "}
+              <strong>boiler-compliance-dashboard.vercel.app</strong> or redeploy
+              this URL from GitHub with server env vars set.
             </p>
           )}
         </form>
