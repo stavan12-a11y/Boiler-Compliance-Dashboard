@@ -29,11 +29,12 @@ import {
 } from "./lib/storage";
 import { createDemoKpiHistory, normalizeKpiHistory, recordDailyKpiSnapshot } from "./lib/kpi";
 import {
-  isSupabaseConfigured,
-  STATE_ROW_ID,
-  STATE_TABLE,
-  supabase,
-} from "./lib/supabase";
+  isCloudApiMode,
+  cloudLoadState,
+  cloudSaveState,
+  CLOUD_POLL_MS,
+} from "./lib/cloudApi";
+import { isCloudMode } from "./lib/cloudMode";
 import { useAuth } from "./auth/AuthContext";
 
 export type SyncStatus = "local" | "loading" | "saving" | "saved" | "error";
@@ -172,7 +173,7 @@ interface FleetContextValue {
   clearActivity: () => void;
   /** Point-in-time KPI snapshots for trend comparison. */
   kpiHistory: KpiSnapshot[];
-  /** Cloud sync state ('local' when running without Supabase). */
+  /** Cloud sync state ('local' when running without cloud backend). */
   syncStatus: SyncStatus;
 }
 
@@ -206,7 +207,8 @@ function mapInspection(
 
 export function FleetProvider({ children }: { children: ReactNode }) {
   const { authed } = useAuth();
-  const cloud = isSupabaseConfigured;
+  const cloud = isCloudMode;
+  const cloudApi = isCloudApiMode;
 
   const [boilers, setBoilers] = useState<Boiler[]>(() =>
     cloud ? [] : loadBoilers()
@@ -223,9 +225,14 @@ export function FleetProvider({ children }: { children: ReactNode }) {
   );
   const firstRun = useRef(true);
   const applyingRemote = useRef(false);
-  const blockRemoteUntil = useRef(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const kpiTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncStatusRef = useRef<SyncStatus>(cloud ? "loading" : "local");
+  const lastLocalEditAt = useRef(0);
+
+  useEffect(() => {
+    syncStatusRef.current = syncStatus;
+  }, [syncStatus]);
 
   // Keep a live ref of boilers so actions can read the "before" value of edits
   // without depending on a stale closure.
@@ -276,124 +283,89 @@ export function FleetProvider({ children }: { children: ReactNode }) {
     );
   }, [cloud, synced]);
 
-  // --- Cloud mode: load shared state + subscribe to live changes -----------
+  // --- Cloud API mode: load + poll for updates --------------------------------
   useEffect(() => {
-    if (!cloud || !authed || !supabase) return;
-    const sb = supabase;
+    if (!cloudApi || !authed) return;
     let active = true;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
     setSyncStatus("loading");
 
-    (async () => {
-      const { data: row, error } = await sb
-        .from(STATE_TABLE)
-        .select("data")
-        .eq("id", STATE_ROW_ID)
-        .maybeSingle();
-      if (!active) return;
+    const loadFromServer = async (initial = false) => {
+      if (!initial) {
+        if (syncStatusRef.current === "saving") return;
+        if (Date.now() - lastLocalEditAt.current < 3000) return;
+      }
 
-      if (!error && row?.data) {
-        const state = row.data as Partial<AppState>;
+      const { data: remote, error } = await cloudLoadState();
+      if (!active) return;
+      if (error && initial) {
+        setSyncStatus("error");
+        return;
+      }
+      if (remote) {
         applyingRemote.current = true;
         setBoilers(
-          Array.isArray(state.boilers) ? migrateBoilers(state.boilers) : []
+          Array.isArray(remote.boilers) ? migrateBoilers(remote.boilers) : [],
         );
-        setActivity(Array.isArray(state.activity) ? state.activity : []);
+        setActivity(Array.isArray(remote.activity) ? remote.activity : []);
         setKpiHistory(
           normalizeKpiHistory(
-            state.kpiHistory,
-            Array.isArray(state.boilers) ? migrateBoilers(state.boilers) : []
-          )
+            remote.kpiHistory,
+            Array.isArray(remote.boilers)
+              ? migrateBoilers(remote.boilers)
+              : [],
+          ),
         );
-      } else if (!error) {
-        // First run: seed the shared table with the demo fleet.
+      } else if (initial) {
         const demoBoilers = createDemoBoilers();
         const seed: AppState = {
           boilers: demoBoilers,
           activity: [],
           kpiHistory: createDemoKpiHistory(demoBoilers),
         };
-        await sb
-          .from(STATE_TABLE)
-          .upsert({ id: STATE_ROW_ID, data: seed, updated_at: new Date().toISOString() });
         applyingRemote.current = true;
         setBoilers(seed.boilers);
         setActivity(seed.activity);
         setKpiHistory(seed.kpiHistory);
+        await cloudSaveState(seed);
       }
-      setSynced(true);
-      setSyncStatus(error ? "error" : "saved");
-    })();
+      if (initial) {
+        setSynced(true);
+        setSyncStatus("saved");
+      } else if (!error) {
+        setSyncStatus("saved");
+      }
+    };
 
-    const channel = sb
-      .channel("boiler_app_state_sync")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: STATE_TABLE,
-          filter: `id=eq.${STATE_ROW_ID}`,
-        },
-        (payload) => {
-          if (Date.now() < blockRemoteUntil.current) return;
-          const incoming = (payload.new as { data?: Partial<AppState> } | null)
-            ?.data;
-          if (incoming) {
-            applyingRemote.current = true;
-            setBoilers(
-              Array.isArray(incoming.boilers)
-                ? migrateBoilers(incoming.boilers)
-                : []
-            );
-            setActivity(
-              Array.isArray(incoming.activity) ? incoming.activity : []
-            );
-            setKpiHistory(
-              normalizeKpiHistory(
-                incoming.kpiHistory,
-                Array.isArray(incoming.boilers)
-                  ? migrateBoilers(incoming.boilers)
-                  : []
-              )
-            );
-            setSyncStatus("saved");
-          }
-        }
-      )
-      .subscribe();
+    void loadFromServer(true);
+    pollTimer = setInterval(() => void loadFromServer(false), CLOUD_POLL_MS);
 
     return () => {
       active = false;
-      sb.removeChannel(channel);
+      if (pollTimer) clearInterval(pollTimer);
     };
-  }, [cloud, authed]);
+  }, [cloudApi, authed]);
 
-  // --- Cloud mode: save local edits back to the shared state (debounced) ---
+  // --- Cloud API mode: save local edits (debounced) ---------------------------
   useEffect(() => {
-    if (!cloud || !authed || !synced || !supabase) return;
+    if (!cloudApi || !authed || !synced) return;
     if (applyingRemote.current) {
-      // This change came from a remote update — don't echo it back.
       applyingRemote.current = false;
       return;
     }
-    blockRemoteUntil.current = Date.now() + 2500;
-    const sb = supabase;
+    lastLocalEditAt.current = Date.now();
     setSyncStatus("saving");
     if (saveTimer.current) clearTimeout(saveTimer.current);
     const snapshot: AppState = { boilers, activity, kpiHistory };
     saveTimer.current = setTimeout(() => {
-      sb.from(STATE_TABLE)
-        .upsert({
-          id: STATE_ROW_ID,
-          data: snapshot,
-          updated_at: new Date().toISOString(),
-        })
-        .then(({ error }) => setSyncStatus(error ? "error" : "saved"));
+      cloudSaveState(snapshot).then(({ ok }) =>
+        setSyncStatus(ok ? "saved" : "error"),
+      );
     }, 400);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [boilers, activity, kpiHistory, cloud, authed, synced]);
+  }, [boilers, activity, kpiHistory, cloudApi, authed, synced]);
 
   const pushLog = useCallback(
     (entry: Omit<ActivityEntry, "id" | "at">) => {

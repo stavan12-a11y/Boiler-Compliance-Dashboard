@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AUTH_MODE, USING_DEFAULT_CREDENTIALS, useAuth } from "./AuthContext";
+import { USING_DEFAULT_CREDENTIALS, useAuth } from "./AuthContext";
 import {
   AlertIcon,
   FlameIcon,
@@ -14,8 +14,6 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const cloud = AUTH_MODE === "cloud";
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,10 +46,10 @@ export function LoginScreen() {
           </h2>
 
           <label className="mb-3 block">
-            <span className="label">{cloud ? "Email" : "Username"}</span>
+            <span className="label">Username</span>
             <input
               className="input"
-              type={cloud ? "email" : "text"}
+              type="text"
               value={identifier}
               onChange={(e) => {
                 setIdentifier(e.target.value);
@@ -96,7 +94,7 @@ export function LoginScreen() {
               Using default credentials (<strong>admin</strong> /{" "}
               <strong>boiler-2026</strong>). Set <code>VITE_APP_USERNAME</code>{" "}
               and <code>VITE_APP_PASSWORD</code> in your hosting provider to
-              choose your own, or configure Supabase for a real login.
+              choose your own.
             </p>
           )}
         </form>

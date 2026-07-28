@@ -63,7 +63,7 @@ export interface Boiler {
   history: Inspection[];
 }
 
-/** The full shared application state (persisted locally or to Supabase). */
+/** The full shared application state (persisted locally or to Neon). */
 export interface AppState {
   boilers: Boiler[];
   activity: ActivityEntry[];

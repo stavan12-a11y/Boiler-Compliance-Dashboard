@@ -7,41 +7,37 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import {
+  cloudCheckSession,
+  cloudLogin,
+  cloudLogout,
+  isCloudApiMode,
+} from "../lib/cloudApi";
+import { isCloudMode } from "../lib/cloudMode";
 
 // ---------------------------------------------------------------------------
-// Single shared login.
-//
-// • Cloud mode (Supabase configured): the login is a real Supabase Auth account.
-//   Signing in protects the shared database (RLS requires an authenticated
-//   session), so the data is genuinely access-controlled and shared live.
-//
-// • Local mode (no Supabase): a lightweight static username/password gate using
-//   VITE_APP_USERNAME / VITE_APP_PASSWORD, with per-browser localStorage data.
-//   Handy for development; not server-grade security.
+// Login modes:
+// • Cloud API: VITE_CLOUD_MODE=true → Vercel API + Neon database
+// • Local: per-browser localStorage + static password
 // ---------------------------------------------------------------------------
 
 const LOCAL_USERNAME = import.meta.env.VITE_APP_USERNAME ?? "admin";
 const LOCAL_PASSWORD = import.meta.env.VITE_APP_PASSWORD ?? "boiler-2026";
 
-/** True when running the local static gate with its built-in default password. */
 export const USING_DEFAULT_CREDENTIALS =
-  !isSupabaseConfigured && !import.meta.env.VITE_APP_PASSWORD;
+  !isCloudMode && !import.meta.env.VITE_APP_PASSWORD;
 
-export const AUTH_MODE: "cloud" | "local" = isSupabaseConfigured
-  ? "cloud"
-  : "local";
+export const AUTH_MODE: "cloud" | "local" = isCloudMode ? "cloud" : "local";
 
 const LOCAL_STORAGE_KEY = "boiler-auth-v1";
 
 interface AuthContextValue {
   authed: boolean;
-  /** False until the initial session check completes (cloud mode). */
   ready: boolean;
   mode: "cloud" | "local";
   login: (
     identifier: string,
-    password: string
+    password: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
 }
@@ -50,44 +46,33 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [authed, setAuthed] = useState<boolean>(() => {
-    if (isSupabaseConfigured) return false;
+    if (isCloudMode) return false;
     try {
       return localStorage.getItem(LOCAL_STORAGE_KEY) === "1";
     } catch {
       return false;
     }
   });
-  const [ready, setReady] = useState<boolean>(!isSupabaseConfigured);
+  const [ready, setReady] = useState<boolean>(!isCloudMode);
 
-  // Cloud mode: restore an existing Supabase session and watch for changes.
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
+    if (!isCloudApiMode) return;
     let active = true;
-
-    supabase.auth.getSession().then(({ data }) => {
+    cloudCheckSession().then((ok) => {
       if (!active) return;
-      setAuthed(Boolean(data.session));
+      setAuthed(ok);
       setReady(true);
     });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthed(Boolean(session));
-    });
-
     return () => {
       active = false;
-      sub.subscription.unsubscribe();
     };
   }, []);
 
   const login = useCallback(async (identifier: string, password: string) => {
-    if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: identifier.trim(),
-        password,
-      });
-      if (error) return { ok: false, error: error.message };
-      return { ok: true };
+    if (isCloudApiMode) {
+      const res = await cloudLogin(identifier, password);
+      if (res.ok) setAuthed(true);
+      return res;
     }
 
     const ok =
@@ -105,8 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
+    if (isCloudApiMode) {
+      await cloudLogout();
       setAuthed(false);
       return;
     }
@@ -120,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(
     () => ({ authed, ready, mode: AUTH_MODE, login, logout }),
-    [authed, ready, login, logout]
+    [authed, ready, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
