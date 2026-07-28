@@ -62,7 +62,7 @@ function getSql() {
 async function ensureSchema() {
   const sql = getSql();
   await sql`
-    create table if not exists app_state (
+    create table if not exists public.app_state (
       id text primary key,
       data jsonb not null default '{}'::jsonb,
       updated_at timestamptz not null default now()
@@ -82,13 +82,21 @@ module.exports = async function handler(req, res) {
     if (req.method === 'GET') {
       const rows = await sql`
         select data, updated_at
-        from app_state
+        from public.app_state
         where id = ${STATE_ROW_ID}
         limit 1
       `;
       const row = rows[0];
+      let data = row?.data ?? null;
+      if (typeof data === "string") {
+        try {
+          data = JSON.parse(data);
+        } catch {
+          data = null;
+        }
+      }
       return json(res, 200, {
-        data: row?.data ?? null,
+        data,
         updatedAt: row?.updated_at ?? null,
       });
     }
@@ -102,7 +110,7 @@ module.exports = async function handler(req, res) {
 
       const updatedAt = new Date().toISOString();
       await sql`
-        insert into app_state (id, data, updated_at)
+        insert into public.app_state (id, data, updated_at)
         values (${STATE_ROW_ID}, ${data}, ${updatedAt})
         on conflict (id) do update
         set data = excluded.data,

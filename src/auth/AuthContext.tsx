@@ -71,7 +71,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (identifier: string, password: string) => {
     if (isCloudApiMode) {
       const res = await cloudLogin(identifier, password);
-      if (res.ok) setAuthed(true);
+      if (res.ok) {
+        try {
+          localStorage.removeItem("boiler-inspection-management:v2");
+          localStorage.removeItem("boiler-inspection-management:activity:v1");
+          localStorage.removeItem("boiler-inspection-management:kpi-history:v1");
+          localStorage.removeItem("boiler-auth-v1");
+        } catch {
+          // ignore
+        }
+        setAuthed(true);
+      }
       return res;
     }
 

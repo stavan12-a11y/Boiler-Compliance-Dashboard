@@ -302,32 +302,19 @@ export function FleetProvider({ children }: { children: ReactNode }) {
         setSyncStatus("error");
         return;
       }
-      if (remote) {
+      if (remote && Array.isArray(remote.boilers) && remote.boilers.length > 0) {
         applyingRemote.current = true;
-        setBoilers(
-          Array.isArray(remote.boilers) ? migrateBoilers(remote.boilers) : [],
-        );
+        setBoilers(migrateBoilers(remote.boilers));
         setActivity(Array.isArray(remote.activity) ? remote.activity : []);
         setKpiHistory(
           normalizeKpiHistory(
             remote.kpiHistory,
-            Array.isArray(remote.boilers)
-              ? migrateBoilers(remote.boilers)
-              : [],
+            migrateBoilers(remote.boilers),
           ),
         );
       } else if (initial) {
-        const demoBoilers = createDemoBoilers();
-        const seed: AppState = {
-          boilers: demoBoilers,
-          activity: [],
-          kpiHistory: createDemoKpiHistory(demoBoilers),
-        };
-        applyingRemote.current = true;
-        setBoilers(seed.boilers);
-        setActivity(seed.activity);
-        setKpiHistory(seed.kpiHistory);
-        await cloudSaveState(seed);
+        setSyncStatus("error");
+        return;
       }
       if (initial) {
         setSynced(true);

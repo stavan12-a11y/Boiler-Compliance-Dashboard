@@ -6,7 +6,8 @@ const TOKEN_KEY = "boiler-cloud-token-v1";
  * Cloud mode via Vercel API + Neon (recommended).
  * Set VITE_CLOUD_MODE=true on Vercel after DATABASE_URL and TEAM_PASSWORD are configured.
  */
-export const isCloudApiMode = import.meta.env.VITE_CLOUD_MODE === "true";
+export const isCloudApiMode =
+  String(import.meta.env.VITE_CLOUD_MODE ?? "").toLowerCase() === "true";
 
 export function getStoredToken(): string | null {
   try {
