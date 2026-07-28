@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useAuth, useUsingDefaultCredentials } from "./AuthContext";
+import { useAuth } from "./AuthContext";
 import {
   AlertIcon,
   FlameIcon,
@@ -10,7 +10,6 @@ import {
 
 export function LoginScreen() {
   const { login } = useAuth();
-  const usingDefaultCredentials = useUsingDefaultCredentials();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -89,13 +88,6 @@ export function LoginScreen() {
             )}
             Sign in
           </button>
-
-          {usingDefaultCredentials && (
-            <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              Using default credentials (<strong>admin</strong> /{" "}
-              <strong>boiler-2026</strong>).
-            </p>
-          )}
         </form>
       </div>
     </div>

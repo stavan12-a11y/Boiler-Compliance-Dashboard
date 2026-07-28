@@ -145,8 +145,3 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error("useAuth must be used within an AuthProvider");
   return ctx;
 }
-
-export function useUsingDefaultCredentials(): boolean {
-  const { mode, ready } = useAuth();
-  return ready && mode === "local" && !import.meta.env.VITE_APP_PASSWORD;
-}

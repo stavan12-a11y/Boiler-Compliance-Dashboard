@@ -13,7 +13,7 @@ export function SyncIndicator() {
   const config = {
     loading: { text: "Loading…", spin: true, cls: "text-maroon-100" },
     saving: { text: "Saving…", spin: true, cls: "text-maroon-100" },
-    saved: { text: "Cloud synced", spin: false, cls: "text-emerald-200" },
+    saved: { text: "Synced", spin: false, cls: "text-emerald-200" },
     error: { text: "Sync error", spin: false, cls: "text-amber-200" },
   }[syncStatus];
 
@@ -22,8 +22,8 @@ export function SyncIndicator() {
       className={`hidden items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-semibold sm:inline-flex ${config.cls}`}
       title={
         syncStatus === "error"
-          ? "Could not load cloud data. Check Vercel DATABASE_URL matches your Neon project (same branch). Sign in with TEAM_USERNAME / TEAM_PASSWORD."
-          : "Shared cloud data (Neon)"
+          ? "Could not save or load your latest changes."
+          : "Shared fleet data"
       }
     >
       {syncStatus === "saved" ? (
