@@ -29,12 +29,10 @@ import {
 } from "./lib/storage";
 import { createDemoKpiHistory, normalizeKpiHistory, recordDailyKpiSnapshot } from "./lib/kpi";
 import {
-  isCloudApiMode,
   cloudLoadState,
   cloudSaveState,
   CLOUD_POLL_MS,
 } from "./lib/cloudApi";
-import { isCloudMode } from "./lib/cloudMode";
 import { useAuth } from "./auth/AuthContext";
 
 export type SyncStatus = "local" | "loading" | "saving" | "saved" | "error";
@@ -206,9 +204,9 @@ function mapInspection(
 }
 
 export function FleetProvider({ children }: { children: ReactNode }) {
-  const { authed } = useAuth();
-  const cloud = isCloudMode;
-  const cloudApi = isCloudApiMode;
+  const { authed, mode } = useAuth();
+  const cloud = mode === "cloud";
+  const cloudApi = mode === "cloud";
 
   const [boilers, setBoilers] = useState<Boiler[]>(() =>
     cloud ? [] : loadBoilers()

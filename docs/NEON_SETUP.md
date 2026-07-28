@@ -49,7 +49,7 @@ You should see “Success” — one table `app_state` is created.
 
 | Variable name | Value | Notes |
 |---------------|-------|-------|
-| `VITE_CLOUD_MODE` | `true` | Turns on shared cloud mode |
+| `VITE_CLOUD_MODE` | `true` (optional) | Force cloud mode; auto-detected if `/api/ping` works |
 | `DATABASE_URL` | `postgresql://...` from Step 1 | **Server only** — Neon connection string |
 | `TEAM_USERNAME` | e.g. `boiler-admin` | Login username for your team |
 | `TEAM_PASSWORD` | choose a strong password | Login password — share via team password manager |

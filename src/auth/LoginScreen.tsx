@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { USING_DEFAULT_CREDENTIALS, useAuth } from "./AuthContext";
+import { useAuth, useUsingDefaultCredentials } from "./AuthContext";
 import {
   AlertIcon,
+  CloudIcon,
   FlameIcon,
   LoaderIcon,
   LockIcon,
@@ -9,11 +10,14 @@ import {
 } from "../components/icons";
 
 export function LoginScreen() {
-  const { login } = useAuth();
+  const { login, mode } = useAuth();
+  const usingDefaultCredentials = useUsingDefaultCredentials();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const cloud = mode === "cloud";
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,6 +41,12 @@ export function LoginScreen() {
           <p className="text-sm text-maroon-200">
             Fleet safety inspections &amp; compliance tracking
           </p>
+          {cloud && (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-200">
+              <CloudIcon className="h-3.5 w-3.5" />
+              Cloud database (Neon)
+            </p>
+          )}
         </div>
 
         <form onSubmit={submit} className="rounded-2xl bg-white p-6 shadow-xl">
@@ -44,6 +54,14 @@ export function LoginScreen() {
             <LockIcon className="h-5 w-5 text-maroon-700" />
             Sign in
           </h2>
+
+          {cloud && (
+            <p className="mb-3 text-xs text-slate-500">
+              Use your <strong>TEAM_USERNAME</strong> and{" "}
+              <strong>TEAM_PASSWORD</strong> from Vercel (not admin /
+              boiler-2026).
+            </p>
+          )}
 
           <label className="mb-3 block">
             <span className="label">Username</span>
@@ -89,12 +107,12 @@ export function LoginScreen() {
             Sign in
           </button>
 
-          {USING_DEFAULT_CREDENTIALS && (
+          {usingDefaultCredentials && (
             <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              Using default credentials (<strong>admin</strong> /{" "}
-              <strong>boiler-2026</strong>). Set <code>VITE_APP_USERNAME</code>{" "}
-              and <code>VITE_APP_PASSWORD</code> in your hosting provider to
-              choose your own.
+              Local mode — default credentials (<strong>admin</strong> /{" "}
+              <strong>boiler-2026</strong>). For cloud + Neon, deploy on Vercel
+              with <code>DATABASE_URL</code>, <code>TEAM_USERNAME</code>,{" "}
+              <code>TEAM_PASSWORD</code>, and <code>AUTH_SECRET</code>.
             </p>
           )}
         </form>

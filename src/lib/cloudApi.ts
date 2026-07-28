@@ -2,12 +2,29 @@ import type { AppState } from "../types";
 
 const TOKEN_KEY = "boiler-cloud-token-v1";
 
-/**
- * Cloud mode via Vercel API + Neon (recommended).
- * Set VITE_CLOUD_MODE=true on Vercel after DATABASE_URL and TEAM_PASSWORD are configured.
- */
-export const isCloudApiMode =
-  String(import.meta.env.VITE_CLOUD_MODE ?? "").toLowerCase() === "true";
+/** Build-time hint — runtime probe via {@link probeCloudApi} is the primary signal. */
+export function isCloudBuildFlag(): boolean {
+  const v = String(import.meta.env.VITE_CLOUD_MODE ?? "").toLowerCase();
+  if (v === "true") return true;
+  if (v === "false") return false;
+  return false;
+}
+
+export function isCloudBuildDisabled(): boolean {
+  return String(import.meta.env.VITE_CLOUD_MODE ?? "").toLowerCase() === "false";
+}
+
+/** Returns true when the Vercel `/api/ping` route is reachable. */
+export async function probeCloudApi(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/ping", { method: "GET" });
+    if (!res.ok) return false;
+    const body = (await res.json()) as { ok?: boolean; route?: string };
+    return body.ok === true && body.route === "ping";
+  } catch {
+    return false;
+  }
+}
 
 export function getStoredToken(): string | null {
   try {
