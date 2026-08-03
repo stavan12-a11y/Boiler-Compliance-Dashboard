@@ -129,7 +129,7 @@ function Dashboard() {
           </p>
         </div>
 
-        <SummaryCards boilers={boilers} />
+        <SummaryCards boilers={boilers} onSelectBoiler={setSelectedId} />
 
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           <div>
